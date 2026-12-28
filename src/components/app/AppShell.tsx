@@ -68,7 +68,7 @@ const Palette = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: b
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <DialogTitle className="sr-only">Search your workbook</DialogTitle>
       <CommandInput placeholder="Find a vision, a goal or a page" />
-      <CommandList>
+      <CommandList className="max-h-[min(60dvh,30rem)]">
         <CommandEmpty>Nothing matches that.</CommandEmpty>
         <CommandGroup heading="Go to">
           {LINKS.map(({ to, label, icon: Icon }) => (

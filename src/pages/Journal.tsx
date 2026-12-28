@@ -54,7 +54,7 @@ const Editor = ({ entry, onClose }: { entry: Entry | null; onClose: () => void }
               <Input id="entry-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} required />
             </Field>
             <Field id="entry-body" label="Your reflection">
-              <Textarea id="entry-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+              <Textarea id="entry-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
             </Field>
             <div role="group" aria-label="Mood" className="flex flex-wrap gap-2">
               {MOODS.map((option) => (
