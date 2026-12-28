@@ -1,24 +1,18 @@
-import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { CrownField } from "@/components/motion/CrownField";
 
-const NotFound = () => {
-  const location = useLocation();
-
-  useEffect(() => {
-    console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-  }, [location.pathname]);
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-muted">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">404</h1>
-        <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
-        <a href="/" className="text-primary underline hover:text-primary/90">
-          Return to Home
-        </a>
-      </div>
+const NotFound = () => (
+  <main className="relative flex min-h-dvh overflow-hidden bg-night text-white">
+    <CrownField className="absolute inset-0 h-full w-full" />
+    <div className="page relative flex flex-col justify-end pb-16 lg:justify-center lg:pb-0">
+      <h1 className="text-5xl lg:text-7xl">Page not found</h1>
+      <p className="mt-4 max-w-sm text-lg text-white/75">We looked closely, but nothing lives at this address.</p>
+      <Button asChild size="lg" variant="gold" className="mt-8 self-start">
+        <Link to="/">Back to the start</Link>
+      </Button>
     </div>
-  );
-};
+  </main>
+);
 
 export default NotFound;

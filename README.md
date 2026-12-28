@@ -1,4 +1,10 @@
-# Welcome to your Lovable project
+# Magnify
+
+A workbook for Christian stewards: visions for giving, personal growth and money, with goals, a daily tracker and a journal. React, Vite and Tailwind, with Supabase for accounts and data.
+
+The live site is https://magnify-lilac.vercel.app. Vercel deploys every push to `main`.
+
+Password reset emails link to `/reset-password`. Add `https://magnify-lilac.vercel.app/**` to the redirect URLs in Supabase (Authentication, URL Configuration) so that the link opens that page.
 
 ## Project info
 

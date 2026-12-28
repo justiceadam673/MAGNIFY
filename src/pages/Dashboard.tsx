@@ -1,200 +1,198 @@
-import { Link, useNavigate } from "react-router-dom";
-import { Crown, Target, TrendingUp, Calendar, LogOut, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { motion } from "motion/react";
+import { ArrowRight, Flame, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { useVisions } from "@/hooks/useVisions";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { useEffect, useState } from "react";
+import { Heatmap } from "@/components/app/Heatmap";
+import { LoadError } from "@/components/app/LoadError";
+import { Loading } from "@/components/app/Loading";
+import { CrownMark } from "@/components/app/Logo";
+import { TrackRow } from "@/components/app/TrackRow";
+import { CountUp, Meter, Reveal, Ring, Tilt } from "@/components/motion";
+import { useEntries, useProfile, useVisions } from "@/hooks/useWorkspace";
+import { today } from "@/lib/dates";
+import { verseOfTheDay } from "@/lib/verses";
+import { cn } from "@/lib/utils";
+import { currentStreak, entryFor, VISION_TYPES, visionProgress } from "@/lib/visions";
+
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+};
 
 const Dashboard = () => {
-  const { visions, loading } = useVisions();
-  const navigate = useNavigate();
-  const [userName, setUserName] = useState<string>("");
+  const visions = useVisions();
+  const entries = useEntries();
+  const { firstName } = useProfile();
+  const verse = verseOfTheDay();
+  const day = today();
 
-  useEffect(() => {
-    const fetchProfile = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("display_name")
-          .eq("id", user.id)
-          .maybeSingle();
-        
-        setUserName(profile?.display_name || user.email?.split("@")[0] || "");
-      }
-    };
-    fetchProfile();
-  }, []);
-
-  const handleSignOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      toast.error("Failed to sign out");
-    } else {
-      toast.success("Signed out successfully");
-      navigate("/");
-    }
-  };
-
-  const getVisionIcon = (type: string) => {
-    switch (type) {
-      case "gods-will":
-        return "🙏";
-      case "personal":
-        return "✨";
-      case "financial":
-        return "💰";
-      default:
-        return "🎯";
-    }
-  };
-
-  const getVisionTypeLabel = (type: string) => {
-    switch (type) {
-      case "gods-will":
-        return "God's Will";
-      case "personal":
-        return "Personal";
-      case "financial":
-        return "Financial";
-      default:
-        return type;
-    }
-  };
-
-  const calculateProgress = (goals: any[]) => {
-    if (goals.length === 0) return 0;
-    const completed = goals.filter((g) => g.completed).length;
-    return Math.round((completed / goals.length) * 100);
-  };
-
-  if (loading) {
+  if (visions.isError || entries.isError) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-      </div>
+      <LoadError
+        onRetry={() => {
+          visions.refetch();
+          entries.refetch();
+        }}
+      />
+    );
+  }
+  if (!visions.data || !entries.data) return <Loading />;
+
+  const rows = visions.data.flatMap((vision) =>
+    vision.goals
+      .filter((goal) => !goal.completed)
+      .map((goal) => ({ goal, vision, entry: entryFor(entries.data, goal.id, vision.tracker_frequency ?? "daily", day) })),
+  );
+  const doneCount = rows.filter((row) => row.entry?.status === "done").length;
+  const percent = rows.length ? Math.round((doneCount / rows.length) * 100) : 0;
+  const streak = currentStreak(entries.data);
+
+  if (!visions.data.length) {
+    return (
+      <section className="mx-auto max-w-2xl py-8 text-center sm:py-16">
+        <motion.div
+          initial={{ y: -60, rotate: -14, opacity: 0 }}
+          animate={{ y: 0, rotate: 0, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 130, damping: 9, delay: 0.15 }}
+          className="inline-block"
+        >
+          <CrownMark className="h-28" />
+        </motion.div>
+        <h1 className="mt-8 text-4xl sm:text-5xl">Welcome, {firstName}</h1>
+        <p className="mx-auto mt-4 max-w-lg text-lg text-muted-foreground">
+          A vision is something you want to steward well: your giving, your habits or your money. Name one, add a few
+          goals, and tick them off as you go.
+        </p>
+        <Button asChild size="lg" variant="gold" className="mt-8">
+          <Link to="/app/onboarding">
+            Write your first vision <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+        <p className="mt-12 text-muted-foreground">
+          {verse.text} <span className="whitespace-nowrap font-semibold">{verse.ref}</span>
+        </p>
+      </section>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-subtle">
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link to="/app/dashboard" className="flex items-center gap-2">
-            <Crown className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-serif font-bold">Magnify</h1>
-          </Link>
-          <Button variant="outline" onClick={handleSignOut}>
-            <LogOut className="h-4 w-4 mr-2" />
-            Sign Out
-          </Button>
-        </div>
-      </header>
-
-      <main className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h2 className="text-4xl font-serif font-bold mb-2">
-            Welcome back, {userName}
-          </h2>
-          <p className="text-muted-foreground">
-            Continue stewarding your visions with faithful progress
-          </p>
-        </div>
-
-        {visions.length === 0 ? (
-          <Card className="shadow-elegant border-border mb-8">
-            <CardContent className="pt-6 text-center">
-              <div className="py-12">
-                <Crown className="h-16 w-16 text-primary mx-auto mb-4 opacity-50" />
-                <h3 className="text-xl font-serif font-bold mb-2">No visions yet</h3>
-                <p className="text-muted-foreground mb-6">
-                  Create your first vision to start your journey
-                </p>
-                <Button asChild>
-                  <Link to="/app/onboarding">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Your First Vision
-                  </Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 mb-8">
-              {visions.map((vision) => {
-                const progress = calculateProgress(vision.goals);
-                const completedGoals = vision.goals.filter((g) => g.completed).length;
-                const totalGoals = vision.goals.length;
-
-                return (
-                  <Link key={vision.id} to={`/app/visions/${vision.id}`}>
-                    <Card className="shadow-elegant hover:shadow-glow transition-all duration-300 h-full border-border">
-                      <CardHeader>
-                        <div className="flex items-start justify-between mb-2">
-                          <span className="text-4xl">{getVisionIcon(vision.type)}</span>
-                          <span className="text-xs font-medium px-2 py-1 rounded-full bg-primary/10 text-primary">
-                            {getVisionTypeLabel(vision.type)}
-                          </span>
-                        </div>
-                        <CardTitle className="font-serif">{vision.title}</CardTitle>
-                        <CardDescription>{vision.description}</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-4">
-                          <div>
-                            <div className="flex justify-between text-sm mb-2">
-                              <span className="text-muted-foreground">Progress</span>
-                              <span className="font-medium">{progress}%</span>
-                            </div>
-                            <Progress value={progress} className="h-2" />
-                          </div>
-                          <div className="flex items-center justify-between text-sm">
-                            <div className="flex items-center gap-1 text-muted-foreground">
-                              <Target className="h-4 w-4" />
-                              <span>
-                                {completedGoals}/{totalGoals} goals
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1 text-muted-foreground">
-                              <Calendar className="h-4 w-4" />
-                              <span className="capitalize">{vision.tracker_frequency}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </Link>
-                );
-              })}
+    <div className="space-y-14">
+      <section className="grid overflow-hidden rounded-[2rem] bg-night text-white lg:grid-cols-[1.15fr_1fr]">
+        <div className="flex flex-col justify-between gap-8 p-6 sm:p-10">
+          <div>
+            <h1 className="text-4xl sm:text-5xl">
+              {greeting()}, {firstName}
+            </h1>
+            <p className="mt-4 max-w-md text-lg text-white/75">
+              {verse.text} <span className="whitespace-nowrap font-semibold text-gold">{verse.ref}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-6">
+            <Ring value={percent} size={148} stroke={15} track="hsl(var(--night-soft))" label="Done today">
+              <span className="text-3xl font-extrabold">
+                <CountUp value={percent} suffix="%" />
+              </span>
+            </Ring>
+            <div>
+              <p className="text-lg font-semibold">
+                {rows.length ? `${doneCount} of ${rows.length} goals done` : "Every goal is complete"}
+              </p>
+              <p className="mt-2 flex items-center gap-2 text-white/75">
+                <motion.span
+                  animate={streak ? { scale: [1, 1.18, 1], rotate: [0, -6, 5, 0] } : {}}
+                  transition={{ duration: 1.8, repeat: Infinity }}
+                >
+                  <Flame aria-hidden className={cn("h-6 w-6", streak ? "fill-gold text-gold" : "text-white/50")} />
+                </motion.span>
+                {streak ? `${streak} ${streak === 1 ? "day" : "days"} in a row` : "Finish a goal to start a streak"}
+              </p>
             </div>
+          </div>
+        </div>
+        <div className="bg-card p-4 text-card-foreground sm:p-6 lg:m-2 lg:rounded-[1.6rem]">
+          <div className="mb-4 flex items-center justify-between gap-4 px-2">
+            <h2 className="text-2xl">Today</h2>
+            <Link to="/app/tracker" className="flex min-h-11 items-center font-semibold text-primary hover:underline">
+              Notes and past days
+            </Link>
+          </div>
+          {rows.length ? (
+            <ul className="max-h-[25rem] space-y-2 overflow-y-auto">
+              {rows.map((row) => (
+                <TrackRow key={row.goal.id} {...row} day={day} />
+              ))}
+            </ul>
+          ) : (
+            <p className="px-2 pb-4 text-muted-foreground">
+              Nothing is left to track. Add a goal to one of your visions to keep going.
+            </p>
+          )}
+        </div>
+      </section>
 
-            <Card className="shadow-elegant border-border">
-              <CardHeader>
-                <CardTitle className="font-serif">Quick Actions</CardTitle>
-                <CardDescription>Take action on your visions today</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-4">
-                <Button asChild>
-                  <Link to="/app/tracker">
-                    <TrendingUp className="h-4 w-4 mr-2" />
-                    Log Today's Progress
+      <section>
+        <h2 className="text-3xl">Your visions</h2>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {visions.data.map((vision, i) => {
+            const type = VISION_TYPES[vision.type];
+            const progress = visionProgress(vision.goals);
+            const complete = vision.goals.filter((goal) => goal.completed).length;
+            return (
+              <Reveal key={vision.id} delay={Math.min(i, 5) * 0.07}>
+                <Tilt className="h-full">
+                  <Link
+                    to={`/app/visions/${vision.id}`}
+                    className="panel flex h-full min-h-60 flex-col overflow-hidden transition-colors hover:border-gold"
+                  >
+                    <span className={cn("flex items-center gap-2 px-6 py-3.5 font-semibold text-on-vision", type.bg)}>
+                      <type.icon aria-hidden className="h-5 w-5" />
+                      {type.label}
+                    </span>
+                    <span className="flex flex-1 flex-col p-6">
+                      <span className="font-display text-2xl font-bold leading-tight [overflow-wrap:anywhere]">
+                        {vision.title}
+                      </span>
+                      {vision.description && (
+                        <span className="mt-2 line-clamp-2 text-muted-foreground">{vision.description}</span>
+                      )}
+                      <span className="mt-auto block pt-6">
+                        <span className="mb-2 flex justify-between text-[0.95rem]">
+                          <span className="text-muted-foreground">
+                            {complete} of {vision.goals.length} goals complete
+                          </span>
+                          <span className="font-bold">
+                            <CountUp value={progress} suffix="%" />
+                          </span>
+                        </span>
+                        <Meter value={progress} color={type.color} label={`${vision.title} progress`} />
+                      </span>
+                    </span>
                   </Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/app/onboarding">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create New Vision
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </>
-        )}
-      </main>
+                </Tilt>
+              </Reveal>
+            );
+          })}
+          <Link
+            to="/app/onboarding"
+            className="group grid min-h-60 place-items-center rounded-3xl border-2 border-dashed border-input p-6 text-center font-semibold text-muted-foreground transition-colors hover:border-gold hover:text-foreground"
+          >
+            <span>
+              <Plus
+                aria-hidden
+                className="mx-auto mb-3 h-9 w-9 transition-transform duration-500 group-hover:rotate-180 group-hover:scale-125"
+              />
+              Add a vision
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      <Reveal>
+        <section className="panel p-6 sm:p-8">
+          <h2 className="mb-5 text-3xl">Your faithfulness so far</h2>
+          <Heatmap entries={entries.data} />
+        </section>
+      </Reveal>
     </div>
   );
 };

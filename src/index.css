@@ -2,157 +2,117 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
+/* Design tokens. All colors are HSL channels so Tailwind can apply opacity. */
 @layer base {
   :root {
-    --background: 40 20% 98%;
-    --foreground: 280 20% 10%;
-
+    --background: 270 36% 97%;
+    --foreground: 275 48% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 280 20% 10%;
-
+    --card-foreground: 275 48% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 280 20% 10%;
+    --popover-foreground: 275 48% 12%;
+    --primary: 273 72% 38%;
+    --primary-foreground: 0 0% 100%;
+    --gold: 43 96% 56%;
+    --gold-foreground: 275 60% 11%;
+    --secondary: 270 36% 92%;
+    --secondary-foreground: 273 60% 26%;
+    --muted: 270 28% 93%;
+    --muted-foreground: 272 14% 38%;
+    --accent: 270 44% 92%;
+    --accent-foreground: 273 60% 24%;
+    --destructive: 356 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 270 24% 87%;
+    --input: 270 20% 78%;
+    --ring: 273 72% 45%;
+    --radius: 1rem;
 
-    /* Deep Royal Purple - spiritual, regal */
-    --primary: 280 100% 25%;
-    --primary-foreground: 40 20% 98%;
-    
-    /* Gold accent - premium, celebratory */
-    --gold: 45 80% 50%;
-    --gold-foreground: 280 20% 10%;
+    /* One color per vision type */
+    --giving: 273 72% 44%;
+    --personal: 345 76% 47%;
+    --financial: 163 80% 26%;
+    --on-vision: 0 0% 100%;
 
-    --secondary: 280 30% 95%;
-    --secondary-foreground: 280 100% 25%;
-
-    --muted: 280 10% 95%;
-    --muted-foreground: 280 10% 45%;
-
-    --accent: 45 80% 50%;
-    --accent-foreground: 280 20% 10%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 280 15% 90%;
-    --input: 280 15% 90%;
-    --ring: 280 100% 25%;
-
-    --radius: 0.75rem;
-    
-    /* Custom design tokens */
-    --gradient-primary: linear-gradient(135deg, hsl(280 100% 25%), hsl(280 80% 35%));
-    --gradient-gold: linear-gradient(135deg, hsl(45 80% 50%), hsl(40 90% 60%));
-    --gradient-subtle: linear-gradient(180deg, hsl(40 20% 98%), hsl(280 10% 96%));
-    
-    --shadow-elegant: 0 10px 40px -10px hsl(280 100% 25% / 0.2);
-    --shadow-gold: 0 4px 20px hsl(45 80% 50% / 0.3);
-    
-    --transition-smooth: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 240 5.3% 26.1%;
-
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* The landing page and auth stay on this ground in both themes */
+    --night: 275 62% 11%;
+    --night-soft: 274 48% 18%;
   }
 
   .dark {
-    --background: 280 30% 8%;
-    --foreground: 40 20% 95%;
-
-    --card: 280 25% 12%;
-    --card-foreground: 40 20% 95%;
-
-    --popover: 280 25% 12%;
-    --popover-foreground: 40 20% 95%;
-
-    --primary: 280 80% 60%;
-    --primary-foreground: 280 30% 8%;
-    
-    --gold: 45 80% 55%;
-    --gold-foreground: 280 30% 8%;
-
-    --secondary: 280 20% 18%;
-    --secondary-foreground: 40 20% 95%;
-
-    --muted: 280 15% 18%;
-    --muted-foreground: 280 10% 60%;
-
-    --accent: 45 80% 55%;
-    --accent-foreground: 280 30% 8%;
-
-    --destructive: 0 62.8% 50%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 280 20% 20%;
-    --input: 280 20% 20%;
-    --ring: 280 80% 60%;
-    
-    --gradient-primary: linear-gradient(135deg, hsl(280 80% 60%), hsl(280 70% 50%));
-    --gradient-gold: linear-gradient(135deg, hsl(45 80% 55%), hsl(40 85% 65%));
-    --gradient-subtle: linear-gradient(180deg, hsl(280 30% 8%), hsl(280 25% 12%));
-    
-    --shadow-elegant: 0 10px 40px -10px hsl(280 80% 60% / 0.4);
-    --shadow-gold: 0 4px 20px hsl(45 80% 55% / 0.4);
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --background: 275 46% 8%;
+    --foreground: 270 40% 95%;
+    --card: 274 38% 13%;
+    --card-foreground: 270 40% 95%;
+    --popover: 274 38% 14%;
+    --popover-foreground: 270 40% 95%;
+    --primary: 271 92% 78%;
+    --primary-foreground: 275 62% 11%;
+    --secondary: 273 32% 20%;
+    --secondary-foreground: 270 40% 95%;
+    --muted: 273 30% 18%;
+    --muted-foreground: 270 20% 72%;
+    --accent: 273 34% 22%;
+    --accent-foreground: 270 40% 96%;
+    --destructive: 354 84% 66%;
+    --destructive-foreground: 275 62% 9%;
+    --border: 273 26% 23%;
+    --input: 272 22% 36%;
+    --ring: 43 96% 56%;
+    --giving: 271 92% 78%;
+    --personal: 345 92% 72%;
+    --financial: 160 62% 54%;
+    --on-vision: 275 62% 9%;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
   }
 
-  body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "kern" 1, "liga" 1;
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 6rem;
   }
-  
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Playfair Display', serif;
-    font-weight: 700;
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: hsl(var(--gold));
+    color: hsl(var(--gold-foreground));
   }
 }
 
-@layer utilities {
-  .gradient-primary {
-    background: var(--gradient-primary);
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-8;
   }
-  
-  .gradient-gold {
-    background: var(--gradient-gold);
+  .panel {
+    @apply rounded-3xl border border-border bg-card text-card-foreground;
   }
-  
-  .shadow-elegant {
-    box-shadow: var(--shadow-elegant);
-  }
-  
-  .shadow-gold {
-    box-shadow: var(--shadow-gold);
-  }
-  
-  .transition-smooth {
-    transition: var(--transition-smooth);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

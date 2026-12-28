@@ -20,12 +20,11 @@ export default defineConfig(({ mode }) => ({
         name: 'Magnify - Christian Stewardship Workbook',
         short_name: 'Magnify',
         description: 'A beautiful, faith-centered digital workbook for growth-minded Christians who want to steward spiritual, personal and financial visions.',
-        theme_color: '#4B0082',
-        background_color: '#FAFAF8',
+        theme_color: '#1f0b2d',
+        background_color: '#1f0b2d',
         display: 'standalone',
         scope: '/',
-        start_url: '/',
-        orientation: 'portrait',
+        start_url: '/app/dashboard',
         icons: [
           {
             src: '/icon-192x192.png',
@@ -44,23 +43,8 @@ export default defineConfig(({ mode }) => ({
         screenshots: []
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          }
-        ]
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: ['og.png'],
       }
     })
   ].filter(Boolean),

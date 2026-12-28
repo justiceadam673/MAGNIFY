@@ -1,3 +1,4 @@
+import animate from "tailwindcss-animate";
 import type { Config } from "tailwindcss";
 
 export default {
@@ -14,8 +15,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        serif: ['Playfair Display', 'serif'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ["Syne Variable", "system-ui", "sans-serif"],
+        sans: ["Figtree Variable", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -30,6 +31,14 @@ export default {
         gold: {
           DEFAULT: "hsl(var(--gold))",
           foreground: "hsl(var(--gold-foreground))",
+        },
+        giving: "hsl(var(--giving))",
+        personal: "hsl(var(--personal))",
+        financial: "hsl(var(--financial))",
+        "on-vision": "hsl(var(--on-vision))",
+        night: {
+          DEFAULT: "hsl(var(--night))",
+          soft: "hsl(var(--night-soft))",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
@@ -95,5 +104,5 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 } satisfies Config;
