@@ -1,268 +1,202 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Crown, ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { motion } from "motion/react";
+import { MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { Tables } from "@/integrations/supabase/types";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { AddAmount } from "@/components/app/AddAmount";
+import { LoadError } from "@/components/app/LoadError";
+import { Loading } from "@/components/app/Loading";
+import { TrackRow } from "@/components/app/TrackRow";
+import { useEntries, useTrack, useVisions, type EntryStatus } from "@/hooks/useWorkspace";
+import { lastDays, showDay, today } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { entryFor, formatAmount, VISION_TYPES, type Entry, type Goal, type Vision } from "@/lib/visions";
 
-type Goal = Tables<"goals"> & {
-  vision: {
-    title: string;
-    type: string;
-  };
+const RowTools = ({ goal, vision, entry, day }: { goal: Goal; vision: Vision; entry?: Entry; day: string }) => {
+  const track = useTrack();
+  const [writing, setWriting] = useState(false);
+  const [note, setNote] = useState("");
+  const date = entry?.date ?? day;
+
+  const save = () =>
+    track.mutate(
+      { goalId: goal.id, date, status: entry!.status as EntryStatus, note: note.trim() || null },
+      {
+        onSuccess: () => {
+          setWriting(false);
+          toast.success("Note saved");
+        },
+      },
+    );
+
+  return (
+    <div className="space-y-3 px-3 pb-3 sm:pl-16">
+      {entry?.note && !writing && <p className="[overflow-wrap:anywhere]">{entry.note}</p>}
+      {writing && entry && (
+        <div className="space-y-2">
+          <Textarea
+            autoFocus
+            aria-label={`Note for ${goal.title}`}
+            placeholder="What did you learn? How did God move?"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            rows={3}
+          />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={save} disabled={track.isPending}>
+              Save note
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setWriting(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {entry && !writing && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setNote(entry.note ?? "");
+              setWriting(true);
+            }}
+          >
+            <MessageSquarePlus aria-hidden /> {entry.note ? "Edit note" : "Add a note"}
+          </Button>
+        )}
+        {!entry && (
+          <Button variant="ghost" onClick={() => track.mutate({ goalId: goal.id, date, status: "skipped" })}>
+            Skip {vision.tracker_frequency === "weekly" ? "this week" : "this day"}
+          </Button>
+        )}
+        {entry?.status === "skipped" && (
+          <Button variant="ghost" onClick={() => track.mutate({ goalId: goal.id, date, status: null })}>
+            Undo skip
+          </Button>
+        )}
+        {!!goal.target_value && (
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+            <span className="text-[0.95rem] tabular-nums text-muted-foreground">
+              {formatAmount(goal.current_value)} of {formatAmount(goal.target_value)}
+            </span>
+            <AddAmount goal={goal} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };
 
 const Tracker = () => {
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [selectedGoals, setSelectedGoals] = useState<{ goalId: string; completed: boolean }[]>([]);
-  const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const navigate = useNavigate();
+  const visions = useVisions();
+  const entries = useEntries();
+  const [day, setDay] = useState(today);
 
-  useEffect(() => {
-    fetchGoals();
-  }, []);
-
-  const fetchGoals = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      // Fetch all visions for the user
-      const { data: visions, error: visionsError } = await supabase
-        .from("visions")
-        .select("id, title, type")
-        .eq("user_id", user.id);
-
-      if (visionsError) throw visionsError;
-
-      if (!visions || visions.length === 0) {
-        setGoals([]);
-        setLoading(false);
-        return;
-      }
-
-      // Fetch all goals for these visions
-      const { data: goalsData, error: goalsError } = await supabase
-        .from("goals")
-        .select("*")
-        .in("vision_id", visions.map(v => v.id))
-        .order("created_at", { ascending: true });
-
-      if (goalsError) throw goalsError;
-
-      // Combine goals with vision info
-      const goalsWithVisions = (goalsData || []).map((goal) => {
-        const vision = visions.find((v) => v.id === goal.vision_id);
-        return {
-          ...goal,
-          vision: {
-            title: vision?.title || "",
-            type: vision?.type || "",
-          },
-        };
-      });
-
-      setGoals(goalsWithVisions);
-    } catch (error: any) {
-      toast.error(error.message || "Failed to fetch goals");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleGoal = (goalId: string) => {
-    setSelectedGoals((prev) => {
-      const existing = prev.find((g) => g.goalId === goalId);
-      if (existing) {
-        return prev.filter((g) => g.goalId !== goalId);
-      } else {
-        return [...prev, { goalId, completed: true }];
-      }
-    });
-  };
-
-  const handleSubmit = async () => {
-    if (selectedGoals.length === 0) {
-      toast.error("Please select at least one goal to track");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const today = new Date().toISOString().split("T")[0];
-
-      // Create tracker entries for selected goals
-      const entries = selectedGoals.map((goal) => ({
-        goal_id: goal.goalId,
-        date: today,
-        status: goal.completed ? "done" : "skipped",
-        note: note || null,
-      }));
-
-      const { error } = await supabase.from("tracker_entries").upsert(entries, {
-        onConflict: "goal_id,date",
-      });
-
-      if (error) throw error;
-
-      toast.success(`Tracked ${selectedGoals.length} goal${selectedGoals.length > 1 ? "s" : ""} for today!`);
-      navigate("/app/dashboard");
-    } catch (error: any) {
-      toast.error(error.message || "Failed to save tracker entries");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const getVisionIcon = (type: string) => {
-    switch (type) {
-      case "gods-will":
-        return "🙏";
-      case "personal":
-        return "✨";
-      case "financial":
-        return "💰";
-      default:
-        return "🎯";
-    }
-  };
-
-  const getVisionColor = (type: string) => {
-    switch (type) {
-      case "gods-will":
-        return "text-primary";
-      case "personal":
-        return "text-gold";
-      case "financial":
-        return "text-accent";
-      default:
-        return "text-primary";
-    }
-  };
-
-  if (loading) {
+  if (visions.isError || entries.isError) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-      </div>
+      <LoadError
+        onRetry={() => {
+          visions.refetch();
+          entries.refetch();
+        }}
+      />
     );
   }
+  if (!visions.data || !entries.data) return <Loading />;
+
+  const active = visions.data
+    .map((vision) => ({ vision, goals: vision.goals.filter((goal) => !goal.completed) }))
+    .filter(({ goals }) => goals.length);
+  const isDone = (goal: Goal, vision: Vision, on: string) =>
+    entryFor(entries.data, goal.id, vision.tracker_frequency ?? "daily", on)?.status === "done";
+  const total = active.reduce((sum, { goals }) => sum + goals.length, 0);
 
   return (
-    <div className="min-h-screen bg-gradient-subtle">
-      <header className="bg-card border-b border-border shadow-sm">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" size="icon" asChild>
-                <Link to="/app/dashboard">
-                  <ArrowLeft className="h-5 w-5" />
-                </Link>
-              </Button>
-              <Crown className="h-6 w-6 text-primary" />
-              <h1 className="text-xl font-serif font-bold">Magnify</h1>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="mx-auto max-w-3xl">
+      <h1 className="text-4xl sm:text-5xl">{day === today() ? "Today's tracker" : showDay(day, "EEEE, MMMM d")}</h1>
+      <p className="mt-3 text-lg text-muted-foreground">Tap a goal when it is done. Each tap saves by itself.</p>
 
-      <main className="container mx-auto px-4 py-8 max-w-3xl">
-        <div className="mb-8">
-          <h2 className="text-4xl font-serif font-bold mb-3">Track Today's Progress</h2>
-          <p className="text-xl text-muted-foreground">
-            Mark today's progress — every faithful step matters
-          </p>
-        </div>
-
-        {goals.length === 0 ? (
-          <Card className="shadow-elegant">
-            <CardContent className="py-12 text-center">
-              <p className="text-muted-foreground mb-4">
-                No goals to track yet. Create a vision and add some goals first.
-              </p>
-              <Button asChild>
-                <Link to="/app/onboarding">Create Your First Vision</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <Card className="shadow-elegant mb-6">
-              <CardHeader>
-                <CardTitle className="font-serif">Today's Goals</CardTitle>
-                <CardDescription>
-                  Select the goals you've completed or made progress on today
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {goals.map((goal) => {
-                  const isSelected = selectedGoals.some((g) => g.goalId === goal.id);
-                  return (
-                    <div
-                      key={goal.id}
-                      className={`flex items-center gap-4 p-4 border-2 rounded-xl hover:bg-secondary/50 transition-smooth cursor-pointer ${
-                        isSelected ? "border-primary bg-primary/5" : "border-border"
-                      }`}
-                      onClick={() => toggleGoal(goal.id)}
-                    >
-                      <Checkbox
-                        id={goal.id}
-                        checked={isSelected}
-                        onCheckedChange={() => toggleGoal(goal.id)}
-                      />
-                      <div className="flex items-center gap-3 flex-1">
-                        <span className="text-2xl">{getVisionIcon(goal.vision.type)}</span>
-                        <div>
-                          <Label htmlFor={goal.id} className="font-semibold cursor-pointer">
-                            {goal.title}
-                          </Label>
-                          <div className="text-sm text-muted-foreground">
-                            {goal.vision.title}
-                            {goal.category && ` • ${goal.category}`}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-elegant mb-6">
-              <CardHeader>
-                <CardTitle className="font-serif">Add a Note (Optional)</CardTitle>
-                <CardDescription>
-                  Reflect on today's journey or add any thoughts
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="What did you learn today? How did God move?"
-                  rows={4}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
+      <div role="group" aria-label="Choose a day" className="my-8 grid grid-cols-7 gap-1.5 sm:gap-3">
+        {lastDays(7).map((option) => {
+          const selected = option === day;
+          const done = active.reduce(
+            (sum, { vision, goals }) => sum + goals.filter((goal) => isDone(goal, vision, option)).length,
+            0,
+          );
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={selected}
+              aria-label={`${showDay(option, "EEEE, MMMM d")}, ${done} of ${total} done`}
+              onClick={() => setDay(option)}
+              className={cn(
+                "relative rounded-2xl py-3 text-center transition-colors",
+                selected ? "text-gold-foreground" : "bg-card hover:bg-accent",
+              )}
+            >
+              {selected && (
+                <motion.span
+                  layoutId="day"
+                  className="absolute inset-0 rounded-2xl bg-gold"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 />
-              </CardContent>
-            </Card>
+              )}
+              <span className="relative block text-[0.82rem]">{showDay(option, "EEE")}</span>
+              <span className="relative block text-xl font-extrabold sm:text-2xl">{showDay(option, "d")}</span>
+              <span
+                aria-hidden
+                className={cn("relative mx-auto mt-1.5 block h-1.5 w-3/5 overflow-hidden rounded-full", selected ? "bg-night/20" : "bg-muted")}
+              >
+                <motion.span
+                  className={cn("block h-full rounded-full", selected ? "bg-night" : "bg-primary")}
+                  animate={{ width: `${total ? (done / total) * 100 : 0}%` }}
+                />
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-            <div className="flex gap-3">
-              <Button variant="outline" asChild className="flex-1">
-                <Link to="/app/dashboard">Cancel</Link>
-              </Button>
-              <Button onClick={handleSubmit} disabled={submitting} className="flex-1">
-                {submitting ? "Saving..." : "Save Progress"}
-              </Button>
-            </div>
-          </>
-        )}
-      </main>
+      {active.length ? (
+        <div className="space-y-8">
+          {active.map(({ vision, goals }) => {
+            const type = VISION_TYPES[vision.type];
+            return (
+              <section key={vision.id} className="panel p-4 sm:p-6">
+                <h2 className="mb-4 flex items-center gap-3 px-1 text-xl sm:text-2xl">
+                  <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full text-on-vision", type.bg)}>
+                    <type.icon aria-hidden className="h-5 w-5" />
+                  </span>
+                  <Link to={`/app/visions/${vision.id}`} className="[overflow-wrap:anywhere] hover:underline">
+                    {vision.title}
+                  </Link>
+                </h2>
+                <ul className="space-y-2">
+                  {goals.map((goal) => {
+                    const entry = entryFor(entries.data, goal.id, vision.tracker_frequency ?? "daily", day);
+                    return (
+                      <TrackRow key={goal.id} goal={goal} vision={vision} entry={entry} day={day}>
+                        <RowTools key={day} goal={goal} vision={vision} entry={entry} day={day} />
+                      </TrackRow>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="panel p-8 text-center sm:p-12">
+          <h2 className="text-2xl">Nothing to track yet</h2>
+          <p className="mt-2 text-muted-foreground">Goals that are still open show up here every day.</p>
+          <Button asChild className="mt-6">
+            <Link to="/app/onboarding">Write a vision</Link>
+          </Button>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,501 +1,262 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Crown, ChevronRight, ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Checkbox } from "@/components/ui/checkbox";
-import { supabase } from "@/integrations/supabase/client";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ChoiceCards } from "@/components/app/ChoiceCards";
+import { Field } from "@/components/app/Field";
+import { FrequencyPicker } from "@/components/app/FrequencyPicker";
+import { celebrate } from "@/components/motion/confetti";
+import { useProfile, useVisionActions, type NewGoal } from "@/hooks/useWorkspace";
+import { parseAmount, VISION_TYPES, type Frequency, type VisionType } from "@/lib/visions";
+import { cn } from "@/lib/utils";
+
+const MAX_GOALS = 5;
+const GIVING = [
+  { key: "tithe", title: "Tithe" },
+  { key: "offering", title: "Offering" },
+  { key: "gifts", title: "Gifts to God" },
+] as const;
+type GivingKey = (typeof GIVING)[number]["key"];
+
+const emptyGoal = () => ({ id: crypto.randomUUID(), title: "", category: "", date: "", target: "" });
+type DraftGoal = ReturnType<typeof emptyGoal>;
+
+const STEPS = [
+  { title: "What do you want to steward?", hint: "Pick one. You can add the others later." },
+  { title: "Write the vision", hint: "A short, plain name works best." },
+  { title: "Set your goals", hint: "One is enough to begin. You can add up to five now." },
+  { title: "Find your rhythm", hint: "How often do you want to check in?" },
+];
+const GIVING_STEP = { title: "How do you want to give?", hint: "Choose at least one, with a target if you have one in mind." };
 
 const Onboarding = () => {
-  const [step, setStep] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
-
-  const [visionType, setVisionType] = useState<"gods-will" | "personal" | "financial">("gods-will");
+  const { data: profile } = useProfile();
+  const { createVision } = useVisionActions();
+  const [[step, direction], setStep] = useState([0, 1]);
+  const [type, setType] = useState<VisionType>("gods-will");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [trackerFrequency, setTrackerFrequency] = useState<"daily" | "weekly">("daily");
-  const [goals, setGoals] = useState([{ title: "", category: "", targetDate: "" }]);
-  
-  // Giving Vision specific state
-  const [givingTypes, setGivingTypes] = useState({
-    tithe: { enabled: false, amount: "", comments: "" },
-    offering: { enabled: false, amount: "", comments: "" },
-    gifts: { enabled: false, amount: "", comments: "" }
+  const [picked, setPicked] = useState<Frequency | null>(null);
+  const [goals, setGoals] = useState<DraftGoal[]>(() => [emptyGoal()]);
+  const [giving, setGiving] = useState<Record<GivingKey, { on: boolean; amount: string; comment: string }>>({
+    tithe: { on: true, amount: "", comment: "" },
+    offering: { on: false, amount: "", comment: "" },
+    gifts: { on: false, amount: "", comment: "" },
   });
 
-  const handleVisionTypeChange = (value: "gods-will" | "personal" | "financial") => {
-    setVisionType(value);
-    if (value !== "gods-will") {
-      setGoals([{ title: "", category: "", targetDate: "" }]);
+  const isGiving = type === "gods-will";
+  const frequency = picked ?? profile?.tracker_default ?? "daily";
+  const steps = isGiving ? [STEPS[0], GIVING_STEP, STEPS[3]] : STEPS;
+  const isLast = step === steps.length - 1;
+  const showGoals = !isGiving && step === 2;
+
+  const setGoal = (id: string, changes: Partial<DraftGoal>) =>
+    setGoals((all) => all.map((goal) => (goal.id === id ? { ...goal, ...changes } : goal)));
+
+  /** What still has to be fixed on this step, if anything. */
+  const problem = () => {
+    if (isGiving && step === 1) {
+      const chosen = GIVING.filter(({ key }) => giving[key].on);
+      if (!chosen.length) return "Choose at least one way to give.";
+      if (chosen.some(({ key }) => Number.isNaN(parseAmount(giving[key].amount)))) return "Amounts must be numbers.";
     }
-  };
-
-  const updateGivingType = (type: "tithe" | "offering" | "gifts", field: "enabled" | "amount" | "comments", value: boolean | string) => {
-    setGivingTypes(prev => ({
-      ...prev,
-      [type]: {
-        ...prev[type],
-        [field]: value
-      }
-    }));
-  };
-
-  const addGoal = () => {
-    if (goals.length < 5) {
-      setGoals([...goals, { title: "", category: "", targetDate: "" }]);
+    if (!isGiving && step === 1 && !title.trim()) return "Give your vision a name.";
+    if (showGoals) {
+      const named = goals.filter((goal) => goal.title.trim());
+      if (!named.length) return "Add at least one goal.";
+      if (named.some((goal) => Number.isNaN(parseAmount(goal.target)))) return "Target amounts must be numbers.";
     }
+    return null;
   };
 
-  const removeGoal = (index: number) => {
-    if (goals.length > 1) {
-      setGoals(goals.filter((_, i) => i !== index));
-    }
-  };
-
-  const updateGoal = (index: number, field: string, value: string) => {
-    const newGoals = [...goals];
-    newGoals[index] = { ...newGoals[index], [field]: value };
-    setGoals(newGoals);
-  };
-
-  const handleSubmit = async () => {
-    setIsLoading(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) throw new Error("Not authenticated");
-
-      // Create vision with default title/description for Giving Vision
-      const visionTitle = visionType === "gods-will" ? "My Giving Vision" : title;
-      const visionDescription = visionType === "gods-will" ? "Track my tithes, offerings, and gifts to God" : description;
-
-      const { data: vision, error: visionError } = await supabase
-        .from("visions")
-        .insert({
-          user_id: user.id,
-          type: visionType,
-          title: visionTitle,
-          description: visionDescription,
-          tracker_frequency: trackerFrequency,
-        })
-        .select()
-        .single();
-
-      if (visionError) throw visionError;
-
-      // Create goals based on vision type
-      let goalsToInsert;
-      
-      if (visionType === "gods-will") {
-        // For Giving Vision, create goals from selected giving types
-        goalsToInsert = Object.entries(givingTypes)
-          .filter(([_, data]) => data.enabled)
-          .map(([type, data]) => ({
-            vision_id: vision.id,
-            title: type === "tithe" ? "Tithe" : type === "offering" ? "Offering" : "Gifts to God",
-            category: data.comments || null,
-            target_value: data.amount ? parseFloat(data.amount) : null,
-          }));
-      } else {
-        // For other visions, use the goals array
-        goalsToInsert = goals
-          .filter((g) => g.title.trim() !== "")
+  const next = () => {
+    const issue = problem();
+    if (issue) return toast.error(issue);
+    if (!isLast) return setStep([step + 1, 1]);
+    const newGoals: NewGoal[] = isGiving
+      ? GIVING.filter(({ key }) => giving[key].on).map(({ key, title: name }) => ({
+          title: name,
+          category: giving[key].comment.trim() || null,
+          target_value: parseAmount(giving[key].amount),
+        }))
+      : goals
+          .filter((goal) => goal.title.trim())
           .map((goal) => ({
-            vision_id: vision.id,
-            title: goal.title,
-            category: goal.category || null,
-            target_date: goal.targetDate || null,
+            title: goal.title.trim(),
+            category: goal.category.trim() || null,
+            target_date: goal.date || null,
+            target_value: parseAmount(goal.target),
           }));
-      }
-
-      if (goalsToInsert.length > 0) {
-        const { error: goalsError } = await supabase
-          .from("goals")
-          .insert(goalsToInsert);
-
-        if (goalsError) throw goalsError;
-      }
-
-      toast.success("Vision created successfully!");
-      navigate("/app/dashboard");
-    } catch (error: any) {
-      toast.error(error.message || "Failed to create vision");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const canProceed = () => {
-    switch (step) {
-      case 1:
-        return true;
-      case 2:
-        if (visionType === "gods-will") {
-          // For Giving Vision, at least one giving type must be enabled
-          return Object.values(givingTypes).some(g => g.enabled);
-        }
-        return title.trim() !== "";
-      case 3:
-        if (visionType === "gods-will") {
-          // For Giving Vision, step 3 is tracker frequency (always can proceed)
-          return true;
-        }
-        // For other visions, step 3 is goals
-        return goals.some((g) => g.title.trim() !== "");
-      case 4:
-        return true;
-      default:
-        return false;
-    }
+    createVision.mutate(
+      {
+        vision: {
+          type,
+          title: isGiving ? "My Giving Vision" : title.trim(),
+          description: isGiving ? "Track my tithes, offerings, and gifts to God" : description.trim() || null,
+          tracker_frequency: frequency,
+        },
+        goals: newGoals,
+      },
+      {
+        onSuccess: (vision) => {
+          celebrate(window.innerWidth / 2, window.innerHeight * 0.55, 150);
+          toast.success("Your vision is written");
+          navigate(`/app/visions/${vision.id}`, { replace: true });
+        },
+      },
+    );
   };
 
   return (
-    <div className="min-h-screen bg-gradient-subtle flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 mb-4">
-            <Crown className="h-8 w-8 text-primary" />
-            <h1 className="text-3xl font-serif font-bold">Magnify</h1>
-          </div>
-          <p className="text-muted-foreground">Create Your Vision</p>
-          <div className="flex justify-center gap-2 mt-4">
-            {Array.from({ length: visionType === "gods-will" ? 3 : 4 }, (_, i) => i + 1).map((i) => (
-              <div
-                key={i}
-                className={`h-2 w-12 rounded-full transition-colors ${
-                  i <= step ? "bg-primary" : "bg-muted"
-                }`}
+    <div className="mx-auto max-w-2xl">
+      <div role="img" aria-label={`Step ${step + 1} of ${steps.length}`} className="mb-8 flex gap-2">
+        {steps.map((_, i) => (
+          <span key={i} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+            <motion.span className="block h-full rounded-full bg-gold" animate={{ width: i <= step ? "100%" : "0%" }} transition={{ duration: 0.5 }} />
+          </span>
+        ))}
+      </div>
+
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          next();
+        }}
+      >
+        <AnimatePresence mode="wait" custom={direction} initial={false}>
+          <motion.div
+            key={`${isGiving}-${step}`}
+            initial={{ opacity: 0, x: direction * 70 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: direction * -70, transition: { duration: 0.14 } }}
+            transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <h1 className="text-4xl sm:text-5xl">{steps[step].title}</h1>
+            <p className="mb-8 mt-3 text-lg text-muted-foreground">{steps[step].hint}</p>
+
+            {step === 0 && (
+              <ChoiceCards
+                name="type"
+                label="Vision type"
+                value={type}
+                onChange={(value: VisionType) => setType(value)}
+                choices={(Object.keys(VISION_TYPES) as VisionType[]).map((value) => ({
+                  value,
+                  label: VISION_TYPES[value].label,
+                  hint: VISION_TYPES[value].blurb,
+                  icon: VISION_TYPES[value].icon,
+                  tone: VISION_TYPES[value].bg,
+                }))}
               />
-            ))}
-          </div>
-        </div>
-
-        <Card className="shadow-elegant border-border">
-          <CardHeader>
-            <CardTitle className="font-serif">
-              {step === 1 && "Choose Vision Type"}
-              {step === 2 && visionType === "gods-will" && "Select Your Giving Types"}
-              {step === 2 && visionType !== "gods-will" && "Vision Details"}
-              {step === 3 && visionType === "gods-will" && "Tracking Preferences"}
-              {step === 3 && visionType !== "gods-will" && "Set Your Goals"}
-              {step === 4 && "Tracking Preferences"}
-            </CardTitle>
-            <CardDescription>
-              {step === 1 && "Select the type of vision you want to create"}
-              {step === 2 && visionType === "gods-will" && "Choose which giving types to track and set initial amounts"}
-              {step === 2 && visionType !== "gods-will" && "Give your vision a meaningful title and description"}
-              {step === 3 && visionType === "gods-will" && "Choose how often you want to track progress"}
-              {step === 3 && visionType !== "gods-will" && "Add 1-5 goals to track progress"}
-              {step === 4 && "Choose how often you want to track progress"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {step === 1 && (
-              <RadioGroup value={visionType} onValueChange={(value: any) => handleVisionTypeChange(value)}>
-                <div className="space-y-3">
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="gods-will" id="gods-will" />
-                    <Label htmlFor="gods-will" className="flex-1 cursor-pointer">
-                      <div className="font-medium">🙏 Giving Vision</div>
-                      <div className="text-sm text-muted-foreground">
-                        Tithe, Offering, and Gifts to God
-                      </div>
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="personal" id="personal" />
-                    <Label htmlFor="personal" className="flex-1 cursor-pointer">
-                      <div className="font-medium">✨ Personal Vision</div>
-                      <div className="text-sm text-muted-foreground">
-                        Habits, character goals, and lifestyle changes
-                      </div>
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="financial" id="financial" />
-                    <Label htmlFor="financial" className="flex-1 cursor-pointer">
-                      <div className="font-medium">💰 Financial Vision</div>
-                      <div className="text-sm text-muted-foreground">
-                        Financial goals, milestones, and tracking
-                      </div>
-                    </Label>
-                  </div>
-                </div>
-              </RadioGroup>
             )}
 
-            {step === 2 && visionType === "gods-will" && (
+            {step === 1 && isGiving && (
+              <div className="space-y-3">
+                {GIVING.map(({ key, title: name }) => {
+                  const item = giving[key];
+                  const set = (changes: Partial<typeof item>) => setGiving((all) => ({ ...all, [key]: { ...all[key], ...changes } }));
+                  return (
+                    <div key={key} className={cn("rounded-2xl border-2 transition-colors", item.on ? "border-primary bg-accent" : "border-border")}>
+                      <label htmlFor={key} className="flex cursor-pointer items-center gap-4 p-4 text-lg font-semibold">
+                        <Checkbox id={key} checked={item.on} onCheckedChange={(on) => set({ on: on === true })} className="h-6 w-6 rounded-md" />
+                        {name}
+                      </label>
+                      <AnimatePresence initial={false}>
+                        {item.on && (
+                          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                            <div className="grid gap-4 p-4 pt-1 sm:grid-cols-[10rem_1fr]">
+                              <Field id={`${key}-amount`} label="Target amount">
+                                <Input id={`${key}-amount`} inputMode="decimal" placeholder="Optional" value={item.amount} onChange={(e) => set({ amount: e.target.value })} />
+                              </Field>
+                              <Field id={`${key}-comment`} label="Comment">
+                                <Input id={`${key}-comment`} placeholder="Optional" value={item.comment} onChange={(e) => set({ comment: e.target.value })} />
+                              </Field>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {step === 1 && !isGiving && (
               <div className="space-y-6">
-                {/* Tithe */}
-                <div className="space-y-3 p-4 border border-border rounded-lg">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="tithe"
-                      checked={givingTypes.tithe.enabled}
-                      onCheckedChange={(checked) => updateGivingType("tithe", "enabled", checked as boolean)}
-                    />
-                    <Label htmlFor="tithe" className="text-base font-medium cursor-pointer">
-                      Tithe
-                    </Label>
-                  </div>
-                  {givingTypes.tithe.enabled && (
-                    <div className="space-y-3 ml-6">
-                      <div className="space-y-2">
-                        <Label htmlFor="tithe-amount">Amount</Label>
-                        <Input
-                          id="tithe-amount"
-                          type="number"
-                          placeholder="0.00"
-                          value={givingTypes.tithe.amount}
-                          onChange={(e) => updateGivingType("tithe", "amount", e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="tithe-comments">Comments / Captions</Label>
-                        <Textarea
-                          id="tithe-comments"
-                          placeholder="Add notes or comments..."
-                          value={givingTypes.tithe.comments}
-                          onChange={(e) => updateGivingType("tithe", "comments", e.target.value)}
-                          rows={2}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Offering */}
-                <div className="space-y-3 p-4 border border-border rounded-lg">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="offering"
-                      checked={givingTypes.offering.enabled}
-                      onCheckedChange={(checked) => updateGivingType("offering", "enabled", checked as boolean)}
-                    />
-                    <Label htmlFor="offering" className="text-base font-medium cursor-pointer">
-                      Offering
-                    </Label>
-                  </div>
-                  {givingTypes.offering.enabled && (
-                    <div className="space-y-3 ml-6">
-                      <div className="space-y-2">
-                        <Label htmlFor="offering-amount">Amount</Label>
-                        <Input
-                          id="offering-amount"
-                          type="number"
-                          placeholder="0.00"
-                          value={givingTypes.offering.amount}
-                          onChange={(e) => updateGivingType("offering", "amount", e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="offering-comments">Comments / Captions</Label>
-                        <Textarea
-                          id="offering-comments"
-                          placeholder="Add notes or comments..."
-                          value={givingTypes.offering.comments}
-                          onChange={(e) => updateGivingType("offering", "comments", e.target.value)}
-                          rows={2}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Gifts to God */}
-                <div className="space-y-3 p-4 border border-border rounded-lg">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="gifts"
-                      checked={givingTypes.gifts.enabled}
-                      onCheckedChange={(checked) => updateGivingType("gifts", "enabled", checked as boolean)}
-                    />
-                    <Label htmlFor="gifts" className="text-base font-medium cursor-pointer">
-                      Gifts to God
-                    </Label>
-                  </div>
-                  {givingTypes.gifts.enabled && (
-                    <div className="space-y-3 ml-6">
-                      <div className="space-y-2">
-                        <Label htmlFor="gifts-amount">Amount</Label>
-                        <Input
-                          id="gifts-amount"
-                          type="number"
-                          placeholder="0.00"
-                          value={givingTypes.gifts.amount}
-                          onChange={(e) => updateGivingType("gifts", "amount", e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="gifts-comments">Comments / Captions</Label>
-                        <Textarea
-                          id="gifts-comments"
-                          placeholder="Add notes or comments..."
-                          value={givingTypes.gifts.comments}
-                          onChange={(e) => updateGivingType("gifts", "comments", e.target.value)}
-                          rows={2}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <Field id="title" label="Vision name">
+                  <Input id="title" autoFocus maxLength={140} placeholder={type === "personal" ? "A steady prayer life" : "Debt free by December"} value={title} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <Field id="description" label="Why it matters to you (optional)">
+                  <Textarea id="description" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
               </div>
             )}
 
-            {step === 2 && visionType !== "gods-will" && (
+            {showGoals && (
               <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="title">Vision Title *</Label>
-                  <Input
-                    id="title"
-                    placeholder="e.g., Generous Living Journey"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="description">Description (optional)</Label>
-                  <Textarea
-                    id="description"
-                    placeholder="Describe what this vision means to you..."
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    rows={4}
-                  />
-                </div>
-              </div>
-            )}
-
-            {step === 3 && visionType === "gods-will" && (
-              <RadioGroup
-                value={trackerFrequency}
-                onValueChange={(value: any) => setTrackerFrequency(value)}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="daily" id="daily" />
-                    <Label htmlFor="daily" className="flex-1 cursor-pointer">
-                      <div className="font-medium">Daily Tracking</div>
-                      <div className="text-sm text-muted-foreground">
-                        Track progress every day for consistent habits
+                <AnimatePresence initial={false}>
+                  {goals.map((goal, i) => (
+                    <motion.fieldset key={goal.id} layout initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -50 }} className="panel p-5">
+                      <legend className="sr-only">Goal {i + 1}</legend>
+                      <div className="flex items-end gap-2">
+                        <Field id={`goal-${i}`} label={`Goal ${i + 1}`} className="flex-1">
+                          <Input id={`goal-${i}`} maxLength={140} placeholder={type === "personal" ? "Pray before breakfast" : "Save an emergency fund"} value={goal.title} onChange={(e) => setGoal(goal.id, { title: e.target.value })} />
+                        </Field>
+                        {goals.length > 1 && (
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Remove goal ${i + 1}`} onClick={() => setGoals((all) => all.filter((g) => g.id !== goal.id))}>
+                            <X aria-hidden />
+                          </Button>
+                        )}
                       </div>
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="weekly" id="weekly" />
-                    <Label htmlFor="weekly" className="flex-1 cursor-pointer">
-                      <div className="font-medium">Weekly Tracking</div>
-                      <div className="text-sm text-muted-foreground">
-                        Track progress weekly for long-term goals
+                      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                        <Field id={`goal-${i}-target`} label="Target amount">
+                          <Input id={`goal-${i}-target`} inputMode="decimal" placeholder="Optional" value={goal.target} onChange={(e) => setGoal(goal.id, { target: e.target.value })} />
+                        </Field>
+                        <Field id={`goal-${i}-date`} label="Target date">
+                          <Input id={`goal-${i}-date`} type="date" value={goal.date} onChange={(e) => setGoal(goal.id, { date: e.target.value })} />
+                        </Field>
+                        <Field id={`goal-${i}-category`} label="Category">
+                          <Input id={`goal-${i}-category`} placeholder="Optional" value={goal.category} onChange={(e) => setGoal(goal.id, { category: e.target.value })} />
+                        </Field>
                       </div>
-                    </Label>
-                  </div>
-                </div>
-              </RadioGroup>
-            )}
-
-            {step === 3 && visionType !== "gods-will" && (
-              <div className="space-y-4">
-                {goals.map((goal, index) => (
-                  <div key={index} className="space-y-3 p-4 border border-border rounded-lg">
-                    <div className="flex items-center justify-between">
-                      <Label>Goal {index + 1}</Label>
-                      {goals.length > 1 && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => removeGoal(index)}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                    <Input
-                      placeholder="Goal title *"
-                      value={goal.title}
-                      onChange={(e) => updateGoal(index, "title", e.target.value)}
-                    />
-                    <Input
-                      placeholder="Category (optional)"
-                      value={goal.category}
-                      onChange={(e) => updateGoal(index, "category", e.target.value)}
-                    />
-                    <Input
-                      type="date"
-                      placeholder="Target date (optional)"
-                      value={goal.targetDate}
-                      onChange={(e) => updateGoal(index, "targetDate", e.target.value)}
-                    />
-                  </div>
-                ))}
-                {goals.length < 5 && (
-                  <Button variant="outline" onClick={addGoal} className="w-full">
-                    Add Another Goal
+                    </motion.fieldset>
+                  ))}
+                </AnimatePresence>
+                {goals.length < MAX_GOALS && (
+                  <Button type="button" variant="outline" className="w-full" onClick={() => setGoals((all) => [...all, emptyGoal()])}>
+                    <Plus aria-hidden /> Add another goal
                   </Button>
                 )}
               </div>
             )}
 
-            {step === 4 && (
-              <RadioGroup
-                value={trackerFrequency}
-                onValueChange={(value: any) => setTrackerFrequency(value)}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="daily" id="daily" />
-                    <Label htmlFor="daily" className="flex-1 cursor-pointer">
-                      <div className="font-medium">Daily Tracking</div>
-                      <div className="text-sm text-muted-foreground">
-                        Track progress every day for consistent habits
-                      </div>
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:bg-accent transition-colors cursor-pointer">
-                    <RadioGroupItem value="weekly" id="weekly" />
-                    <Label htmlFor="weekly" className="flex-1 cursor-pointer">
-                      <div className="font-medium">Weekly Tracking</div>
-                      <div className="text-sm text-muted-foreground">
-                        Track progress weekly for long-term goals
-                      </div>
-                    </Label>
-                  </div>
-                </div>
-              </RadioGroup>
-            )}
+            {isLast && <FrequencyPicker value={frequency} onChange={setPicked} />}
+          </motion.div>
+        </AnimatePresence>
 
-            <div className="flex justify-between pt-4">
-              {step > 1 ? (
-                <Button variant="outline" onClick={() => setStep(step - 1)}>
-                  <ChevronLeft className="h-4 w-4 mr-2" />
-                  Back
-                </Button>
-              ) : (
-                <Button variant="outline" onClick={() => navigate("/app/dashboard")}>
-                  Cancel
-                </Button>
-              )}
-              
-              {(visionType === "gods-will" && step < 3) || (visionType !== "gods-will" && step < 4) ? (
-                <Button onClick={() => setStep(step + 1)} disabled={!canProceed()}>
-                  Next
-                  <ChevronRight className="h-4 w-4 ml-2" />
-                </Button>
-              ) : (
-                <Button onClick={handleSubmit} disabled={!canProceed() || isLoading}>
-                  {isLoading ? "Creating..." : "Create Vision"}
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        <div className="mt-10 flex justify-between gap-3">
+          <Button type="button" variant="outline" size="lg" onClick={() => (step ? setStep([step - 1, -1]) : navigate("/app/dashboard"))}>
+            {step ? (
+              <>
+                <ArrowLeft aria-hidden /> Back
+              </>
+            ) : (
+              "Cancel"
+            )}
+          </Button>
+          <Button type="submit" size="lg" variant="gold" disabled={createVision.isPending}>
+            {createVision.isPending ? "Saving…" : isLast ? "Create vision" : "Next"}
+            {!createVision.isPending && <ArrowRight aria-hidden />}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 };
