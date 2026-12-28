@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowRight, Flame, Plus } from "lucide-react";
@@ -8,6 +9,7 @@ import { Loading } from "@/components/app/Loading";
 import { CrownMark } from "@/components/app/Logo";
 import { TrackRow } from "@/components/app/TrackRow";
 import { CountUp, Meter, Reveal, Ring, Tilt } from "@/components/motion";
+import { celebrate } from "@/components/motion/confetti";
 import { useEntries, useProfile, useVisions } from "@/hooks/useWorkspace";
 import { today } from "@/lib/dates";
 import { verseOfTheDay } from "@/lib/verses";
@@ -26,6 +28,29 @@ const Dashboard = () => {
   const verse = verseOfTheDay();
   const day = today();
 
+  const rows = (visions.data ?? []).flatMap((vision) =>
+    vision.goals
+      .filter((goal) => !goal.completed)
+      .map((goal) => ({
+        goal,
+        vision,
+        entry: entryFor(entries.data ?? [], goal.id, vision.tracker_frequency ?? "daily", day),
+      })),
+  );
+  const doneCount = rows.filter((row) => row.entry?.status === "done").length;
+  const percent = rows.length ? Math.round((doneCount / rows.length) * 100) : 0;
+
+  // Celebrate when the last goal is ticked here, not when a finished day is opened again.
+  const loaded = !!visions.data && !!entries.data;
+  const lastPercent = useRef<number | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    if (percent === 100 && lastPercent.current !== null && lastPercent.current < 100) {
+      celebrate(window.innerWidth / 2, window.innerHeight * 0.6, 170);
+    }
+    lastPercent.current = percent;
+  }, [loaded, percent]);
+
   if (visions.isError || entries.isError) {
     return (
       <LoadError
@@ -38,13 +63,6 @@ const Dashboard = () => {
   }
   if (!visions.data || !entries.data) return <Loading />;
 
-  const rows = visions.data.flatMap((vision) =>
-    vision.goals
-      .filter((goal) => !goal.completed)
-      .map((goal) => ({ goal, vision, entry: entryFor(entries.data, goal.id, vision.tracker_frequency ?? "daily", day) })),
-  );
-  const doneCount = rows.filter((row) => row.entry?.status === "done").length;
-  const percent = rows.length ? Math.round((doneCount / rows.length) * 100) : 0;
   const streak = currentStreak(entries.data);
 
   if (!visions.data.length) {
@@ -87,15 +105,19 @@ const Dashboard = () => {
               {verse.text} <span className="whitespace-nowrap font-semibold text-gold">{verse.ref}</span>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-6">
-            <Ring value={percent} size={148} stroke={15} track="hsl(var(--night-soft))" label="Done today">
+          <div className="flex items-center gap-5 sm:gap-6">
+            <Ring value={percent} size={128} stroke={14} track="hsl(var(--night-soft))" label="Done today">
               <span className="text-3xl font-extrabold">
                 <CountUp value={percent} suffix="%" />
               </span>
             </Ring>
-            <div>
-              <p className="text-lg font-semibold">
-                {rows.length ? `${doneCount} of ${rows.length} goals done` : "Every goal is complete"}
+            <div className="min-w-0">
+              <p aria-live="polite" className="text-lg font-semibold">
+                {!rows.length
+                  ? "Every goal is complete"
+                  : percent === 100
+                    ? "All done. A faithful day."
+                    : `${doneCount} of ${rows.length} goals done`}
               </p>
               <p className="mt-2 flex items-center gap-2 text-white/75">
                 <motion.span

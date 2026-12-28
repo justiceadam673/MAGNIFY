@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
@@ -55,6 +55,11 @@ const Onboarding = () => {
   const steps = isGiving ? [STEPS[0], GIVING_STEP, STEPS[3]] : STEPS;
   const isLast = step === steps.length - 1;
   const showGoals = !isGiving && step === 2;
+
+  // Each step starts at its question, even when the last one was scrolled.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step]);
 
   const setGoal = (id: string, changes: Partial<DraftGoal>) =>
     setGoals((all) => all.map((goal) => (goal.id === id ? { ...goal, ...changes } : goal)));
@@ -237,7 +242,7 @@ const Onboarding = () => {
               </div>
             )}
 
-            {isLast && <FrequencyPicker value={frequency} onChange={setPicked} />}
+            {isLast && <FrequencyPicker hideLabel value={frequency} onChange={setPicked} />}
           </motion.div>
         </AnimatePresence>
 

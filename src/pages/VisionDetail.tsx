@@ -24,10 +24,13 @@ import {
   goalProgress,
   VISION_TYPES,
   visionProgress,
+  type Entry,
   type Frequency,
   type Goal,
   type Vision,
 } from "@/lib/visions";
+
+const HISTORY_STEP = 5;
 
 const EditVision = ({ vision, onClose }: { vision: Vision; onClose: () => void }) => {
   const { updateVision } = useVisionActions();
@@ -58,10 +61,21 @@ const EditVision = ({ vision, onClose }: { vision: Vision; onClose: () => void }
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <Field id="vision-title" label="Title">
-            <Input id="vision-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} required />
+            <Input
+              id="vision-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={140}
+              required
+            />
           </Field>
           <Field id="vision-description" label="Description (optional)">
-            <Textarea id="vision-description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Textarea
+              id="vision-description"
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </Field>
           <FrequencyPicker value={frequency} onChange={setFrequency} />
           <Button type="submit" className="w-full" disabled={updateVision.isPending}>
@@ -80,6 +94,7 @@ const VisionDetail = () => {
   const { data: entries = [] } = useEntries();
   const { updateGoal, deleteGoal, deleteVision } = useVisionActions();
   const [goalForm, setGoalForm] = useState<{ open: boolean; goal: Goal | null }>({ open: false, goal: null });
+  const [historyDays, setHistoryDays] = useState(HISTORY_STEP);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState<Goal | "vision" | null>(null);
 
@@ -101,7 +116,10 @@ const VisionDetail = () => {
   const type = VISION_TYPES[vision.type];
   const progress = visionProgress(vision.goals);
   const goalTitles = new Map(vision.goals.map((goal) => [goal.id, goal.title]));
-  const history = entries.filter((entry) => goalTitles.has(entry.goal_id)).slice(0, 20);
+  const history = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    if (goalTitles.has(entry.goal_id)) history.set(entry.date, [...(history.get(entry.date) ?? []), entry]);
+  }
 
   const toggle = (event: MouseEvent<HTMLButtonElement>, goal: Goal) => {
     if (!goal.completed) celebrateFrom(event.currentTarget, 90);
@@ -129,7 +147,12 @@ const VisionDetail = () => {
         <ArrowLeft aria-hidden className="h-5 w-5" /> All visions
       </Link>
 
-      <section className={cn("grid items-center gap-8 rounded-[2rem] p-6 text-on-vision sm:p-10 md:grid-cols-[1fr_auto]", type.bg)}>
+      <section
+        className={cn(
+          "grid items-center gap-8 rounded-[2rem] p-6 text-on-vision sm:p-10 md:grid-cols-[1fr_auto]",
+          type.bg,
+        )}
+      >
         <div>
           <p className="flex items-center gap-2 font-semibold">
             <type.icon aria-hidden className="h-5 w-5" /> {type.label}, tracked {vision.tracker_frequency ?? "daily"}
@@ -140,12 +163,23 @@ const VisionDetail = () => {
             <Button variant="outline" className="border-current hover:bg-white/20" onClick={() => setEditing(true)}>
               <Pencil aria-hidden /> Edit
             </Button>
-            <Button variant="outline" className="border-current hover:bg-white/20" onClick={() => setRemoving("vision")}>
+            <Button
+              variant="outline"
+              className="border-current hover:bg-white/20"
+              onClick={() => setRemoving("vision")}
+            >
               <Trash2 aria-hidden /> Delete
             </Button>
           </div>
         </div>
-        <Ring value={progress} size={172} stroke={17} color="currentColor" track="hsl(var(--on-vision) / 0.22)" label="Vision progress">
+        <Ring
+          value={progress}
+          size={172}
+          stroke={17}
+          color="currentColor"
+          track="hsl(var(--on-vision) / 0.22)"
+          label="Vision progress"
+        >
           <span className="text-4xl font-extrabold">
             <CountUp value={progress} suffix="%" />
           </span>
@@ -186,20 +220,29 @@ const VisionDetail = () => {
                         onClick={(event) => toggle(event, goal)}
                         className={cn(
                           "grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 transition-colors",
-                          goal.completed ? `border-transparent text-on-vision ${type.bg}` : "border-input hover:border-foreground",
+                          goal.completed
+                            ? `border-transparent text-on-vision ${type.bg}`
+                            : "border-input hover:border-foreground",
                         )}
                       >
                         {goal.completed && <Tick className="h-6 w-6" />}
                       </button>
                       <div className="min-w-0 flex-1 pt-2">
-                        <h3 className={cn("text-xl [overflow-wrap:anywhere]", goal.completed && "text-muted-foreground line-through")}>
+                        <h3
+                          className={cn(
+                            "text-xl [overflow-wrap:anywhere]",
+                            goal.completed && "text-muted-foreground line-through",
+                          )}
+                        >
                           {goal.title}
                         </h3>
                         {(goal.category || goal.target_date) && (
                           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.95rem] text-muted-foreground">
                             {goal.category && <span className="[overflow-wrap:anywhere]">{goal.category}</span>}
                             {goal.target_date && (
-                              <span className={cn("flex items-center gap-1.5", overdue && "font-semibold text-destructive")}>
+                              <span
+                                className={cn("flex items-center gap-1.5", overdue && "font-semibold text-destructive")}
+                              >
                                 <CalendarDays aria-hidden className="h-4 w-4" />
                                 {overdue ? "Was due" : "Due"} {showDay(goal.target_date)}
                               </span>
@@ -208,10 +251,20 @@ const VisionDetail = () => {
                         )}
                       </div>
                       <div className="flex shrink-0">
-                        <Button variant="ghost" size="icon" aria-label={`Edit ${goal.title}`} onClick={() => setGoalForm({ open: true, goal })}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Edit ${goal.title}`}
+                          onClick={() => setGoalForm({ open: true, goal })}
+                        >
                           <Pencil aria-hidden />
                         </Button>
-                        <Button variant="ghost" size="icon" aria-label={`Delete ${goal.title}`} onClick={() => setRemoving(goal)}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${goal.title}`}
+                          onClick={() => setRemoving(goal)}
+                        >
                           <Trash2 aria-hidden />
                         </Button>
                       </div>
@@ -241,22 +294,52 @@ const VisionDetail = () => {
               Track today
             </Link>
           </div>
-          {history.length ? (
-            <ol className="panel divide-y divide-border px-5">
-              {history.map((entry) => (
-                <li key={entry.id} className="flex gap-3 py-4">
-                  <span aria-hidden className={cn("mt-2 h-3 w-3 shrink-0 rounded-full", entry.status === "done" ? type.bg : "bg-input")} />
-                  <div className="min-w-0">
-                    <p className="font-semibold [overflow-wrap:anywhere]">{goalTitles.get(entry.goal_id)}</p>
-                    <p className="text-[0.95rem] text-muted-foreground">
-                      {entry.status === "done" ? "Done" : entry.status === "skipped" ? "Skipped" : "Partly done"},{" "}
-                      {showDay(entry.date)}
-                    </p>
-                    {entry.note && <p className="mt-1 [overflow-wrap:anywhere]">{entry.note}</p>}
-                  </div>
-                </li>
-              ))}
-            </ol>
+          {history.size ? (
+            <div className="panel px-5 py-2">
+              <ol className="divide-y divide-border">
+                {[...history].slice(0, historyDays).map(([day, dayEntries]) => (
+                  <li key={day} className="py-4">
+                    <h3 className="font-sans text-base font-bold tracking-normal">{showDay(day, "EEEE, MMMM d")}</h3>
+                    <ul className="mt-2 space-y-2">
+                      {dayEntries.map((entry) => (
+                        <li key={entry.id} className="flex gap-3">
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-on-vision",
+                              entry.status === "done" ? type.bg : "border-2 border-input",
+                            )}
+                          >
+                            {entry.status === "done" && <Tick className="h-3.5 w-3.5" />}
+                          </span>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            <p>
+                              {goalTitles.get(entry.goal_id)}
+                              {entry.status !== "done" && (
+                                <span className="text-muted-foreground">
+                                  , {entry.status === "skipped" ? "skipped" : "partly done"}
+                                </span>
+                              )}
+                              {entry.status === "done" && <span className="sr-only">, done</span>}
+                            </p>
+                            {entry.note && <p className="text-muted-foreground">{entry.note}</p>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ol>
+              {history.size > historyDays && (
+                <Button
+                  variant="ghost"
+                  className="mb-2 w-full"
+                  onClick={() => setHistoryDays((days) => days + HISTORY_STEP * 2)}
+                >
+                  Show earlier days
+                </Button>
+              )}
+            </div>
           ) : (
             <p className="panel p-6 text-muted-foreground">Days you track will be listed here, with your notes.</p>
           )}

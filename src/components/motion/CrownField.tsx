@@ -103,7 +103,7 @@ export const CrownField = ({ className, centered = false }: { className?: string
       canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const wide = width >= 1024 && !centered;
-      const size = wide ? Math.min(width * 0.46, height * 0.84, 700) : Math.min(width * 0.84, height * (centered ? 0.7 : 0.44), centered ? 600 : 460);
+      const size = wide ? Math.min(width * 0.46, height * 0.84, 700) : Math.min(width * 0.84, height * (centered ? 0.7 : width >= 640 ? 0.54 : 0.44), centered || width >= 640 ? 600 : 460);
       crown = wide
         ? { size, x: width * 0.74 - size / 2, y: height * 0.52 - size / 2 }
         : { size, x: (width - size) / 2, y: centered ? (height - size) * 0.42 : 76 };
